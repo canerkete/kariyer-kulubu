@@ -80,13 +80,14 @@ input:focus,select:focus,textarea:focus,button:focus-visible,a:focus-visible{out
 <div class="tick"><svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"></path></svg></div>
 <h1>Kaydın alındı</h1>
 <p class="muted" id="done-text"></p>
+<p class="muted" id="wp-hint" hidden>Henüz WhatsApp grubumuzda değilsin. Duyuruları kaçırmamak için katıl.</p>
 <a class="btn" id="wp-join2" target="_blank" rel="noopener" hidden>WhatsApp grubuna katıl</a>
 <button class="btn ghost" id="again" type="button">Yeni kayıt</button>
 </div>
 </main>
 <script>
 const FLOW_URL = 'https://default5b83098c8ac74f4597cc76517854a5.05.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/04/workflows/e5fbfb0d99af47fcb6c11371161d8697/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=iysEds29ZrFs3nEqvwUmSo251vYeEcr0xIluvErm5tE';
-const WP_LINK = '';
+const WP_LINK = 'https://chat.whatsapp.com/E02JvWlGPcAFrhmHvOZ48T?s=sh&p=a&iam=2';
 const FAKULTELER = {
   'Bartın Orman Fakültesi': ['Orman Endüstri Mühendisliği', 'Orman Mühendisliği'],
   'İnsan ve Toplum Bilimleri Fakültesi': ['Arapça Mütercim ve Tercümanlık', 'Bilgi ve Belge Yönetimi', 'Çağdaş Türk Lehçeleri ve Edebiyatları', 'Felsefe', 'İngilizce Mütercim ve Tercümanlık (İngilizce)', 'Psikoloji', 'Sanat Tarihi', 'Sosyoloji', 'Tarih', 'Türk Dili ve Edebiyatı'],
@@ -120,7 +121,8 @@ const $ = (id) => document.getElementById(id);
 function fill(sel, items) { items.forEach((it) => { const o = document.createElement('option'); o.textContent = it; sel.appendChild(o); }); }
 fill($('duzey'), DUZEYLER); fill($('fakulte'), FAK_ADLARI);
 
-if (/^https:\/\/chat\.whatsapp\.com\//.test(WP_LINK)) { ['wp-join', 'wp-join2'].forEach((id) => { $(id).href = WP_LINK; $(id).hidden = false; }); }
+const WP_VAR = /^https:\/\/chat\.whatsapp\.com\//.test(WP_LINK);
+if (WP_VAR) { $('wp-join').href = WP_LINK; $('wp-join').hidden = false; $('wp-join2').href = WP_LINK; }
 
 Object.keys(ILGI_GRUP).forEach((grup) => {
   const h = document.createElement('div'); h.className = 'grp'; h.textContent = grup; $('ilgi').appendChild(h);
@@ -165,6 +167,16 @@ $('bolum').addEventListener('blur', () => setTimeout(closeOpts, 150));
 $('bolum').addEventListener('keydown', (ev) => { if (ev.key === 'Escape') closeOpts(); });
 $('fakulte').addEventListener('change', () => { const f = $('fakulte').value; if (f && !FAKULTELER[f].includes($('bolum').value)) $('bolum').value = ''; });
 
+function telDuzelt(v) {
+  const arti = v.trim().startsWith('+');
+  let d = v.replace(/\D/g, '');
+  if (d.startsWith('0090')) d = d.slice(4);
+  else if (d.startsWith('90') && d.length === 12) d = d.slice(2);
+  else if (arti) return '+' + d;
+  if (d.length === 10 && d[0] !== '0') d = '0' + d;
+  return d;
+}
+
 const RULES = [
   ['ad', (v) => v.trim().split(/\s+/).length >= 2 ? '' : 'Adını ve soyadını yaz'],
   ['no', (v) => /^\d{6,12}$/.test(v.trim()) ? '' : 'Sadece rakam, 6 ile 12 hane arası'],
@@ -172,7 +184,7 @@ const RULES = [
   ['sinif', (v) => v ? '' : 'Sınıf seç'],
   ['fakulte', (v) => v ? '' : 'Fakülte seç'],
   ['bolum', (v) => FLAT.some((x) => x.b === v && x.f === $('fakulte').value) ? '' : 'Bölümü listeden seç'],
-  ['tel', (v) => { const d = v.replace(/\D/g, ''); return d.length >= 10 && d.length <= 13 ? '' : 'Telefonu eksiksiz yaz'; }],
+  ['tel', (v) => /^(0\d{10}|\+\d{10,15})$/.test(telDuzelt(v)) ? '' : 'Telefonu eksiksiz yaz, örneğin 0555 111 22 33'],
   ['mail', (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()) ? '' : 'Geçerli bir e-posta yaz']
 ];
 RULES.forEach(([id]) => $(id).addEventListener('input', () => { $('e-' + id).textContent = ''; }));
@@ -194,14 +206,16 @@ $('form').addEventListener('submit', async (ev) => {
   if (!secilenWp()) { $('e-wp').textContent = 'Evet ya da hayır seç'; if (!first) first = document.querySelector('input[name=wp]'); }
   if (!$('kvkk').checked) { $('e-kvkk').textContent = 'Devam etmek için onay kutusunu işaretle'; if (!first) first = $('kvkk'); }
   if (first) { first.focus(); return; }
-  const rec = { zaman: simdi(), ad: $('ad').value.trim(), no: $('no').value.trim(), duzey: $('duzey').value, fakulte: $('fakulte').value, bolum: $('bolum').value, sinif: $('sinif').value, tel: $('tel').value.trim(), mail: $('mail').value.trim(), ilgi: secilenIlgi().join(', '), hedef: $('hedef').value.trim(), wp: secilenWp(), kvkk: 'Evet' };
+  const rec = { zaman: simdi(), ad: $('ad').value.trim(), no: $('no').value.trim(), duzey: $('duzey').value, fakulte: $('fakulte').value, bolum: $('bolum').value, sinif: $('sinif').value, tel: telDuzelt($('tel').value), mail: $('mail').value.trim(), ilgi: secilenIlgi().join(', '), hedef: $('hedef').value.trim(), wp: secilenWp(), kvkk: 'Evet' };
   const btn = $('send'); btn.disabled = true; btn.textContent = 'Gönderiliyor';
   try {
     if (!$('site').value) {
       const r = await fetch(FLOW_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(rec) });
       if (!r.ok) throw new Error(String(r.status));
     }
-    $('done-text').textContent = rec.ad.split(/\s+/)[0] + ', kulübe hoş geldin.';
+    $('done-text').textContent = rec.ad.split(/\s+/)[0] + ', üye olduğun için teşekkür ederiz.';
+    const davet = WP_VAR && rec.wp === 'Hayır';
+    $('wp-hint').hidden = !davet; $('wp-join2').hidden = !davet;
     $('form').hidden = true; $('done').hidden = false; window.scrollTo(0, 0);
   } catch (e) {
     $('e-send').textContent = 'Kayıt gönderilemedi. İnternetini kontrol edip tekrar dene.';
